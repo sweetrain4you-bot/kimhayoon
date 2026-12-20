@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>플래피 버드 · 하윤's 펀그라운드</title>
+<meta name="claude:search" content="초등학생이 엔트리로 만든 플래피 버드 게임을 웹으로 옮긴 것. 스페이스바나 화면 터치로 새를 날려 기둥 사이를 지나가며 버틴 시간을 기록한다. 파란 하늘과 도로 배경의 횡스크롤 피하기 게임.">
+<style>
+  html,body{margin:0;height:100%;background:#0e3550;color:#fff;overflow:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  .wrap{display:flex;flex-direction:column;height:100%}
+  header{display:flex;align-items:center;gap:10px;padding:10px 14px}
+  header a{color:#fff;text-decoration:none;background:rgba(255,255,255,.14);padding:6px 12px;border-radius:999px;font-size:14px}
+  header h1{font-size:17px;margin:0;flex:1}
+  header button{background:rgba(255,255,255,.14);border:none;color:#fff;border-radius:999px;padding:6px 12px;font-size:15px;cursor:pointer}
+  #box{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 10px}
+  #stage{position:relative;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35);touch-action:none;cursor:pointer}
+  canvas{display:block;width:100%;height:100%}
+  .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+      background:rgba(0,30,50,.45);text-align:center;padding:16px}
+  .ov h2{margin:0;font-size:clamp(22px,6vw,38px);text-shadow:0 2px 0 rgba(0,0,0,.3)}
+  .ov p{margin:0;font-size:clamp(13px,3.4vw,17px)}
+  .ov .big{font-size:clamp(28px,8vw,48px);font-weight:800}
+  .ov button{margin-top:6px;font-size:clamp(15px,4vw,19px);font-weight:700;border:none;border-radius:999px;padding:10px 26px;background:#ffd84d;color:#3a2a00;cursor:pointer}
+  .hidden{display:none}
+  footer{font-size:12px;opacity:.75;text-align:center;padding:8px 12px 14px}
+  #how{text-align:center;font-size:15px;padding:10px 12px 0;line-height:1.5}
+  #how b{color:#ffd84d;margin-right:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="../../index.html#game">← 목록으로</a>
+    <h1>플래피 버드</h1>
+    <button id="mute" title="소리 켜기/끄기">🔊</button>
+  </header>
+  <div id="box">
+    <div id="stage">
+      <canvas id="cv"></canvas>
+      <div class="ov" id="ready">
+        <h2>플래피 버드</h2>
+        <p>스페이스바를 누르거나 화면을 톡 치면 새가 날아올라요.<br>기둥에 부딪히지 말고 오래 버텨 보세요!</p>
+        <button id="startBtn">시작</button>
+      </div>
+      <div class="ov hidden" id="over">
+        <h2>쿵! 부딪혔어요</h2>
+        <p>이번 기록</p>
+        <div class="big" id="score">0.0초</div>
+        <p id="best"></p>
+        <button id="againBtn">다시 하기</button>
+      </div>
+    </div>
+  </div>
+  <div id="how"><b>🎮 하는 방법</b>스페이스바 · 화면 터치 — 새를 날게 해서 기둥 사이를 빠져나가요</div>
+  <footer>만든 사람: 하윤 · 엔트리로 만든 원작을 웹으로 옮겼어요 · 그림·음악: 엔트리 기본 자료</footer>
+</div>
+
+<script src="masks.js"></script>
+<script>
+"use strict";
+/* ------------------------------------------------------------------
+   원작(엔트리) 코드를 그대로 옮긴 값들
+   - 무대: 480 x 270, 가운데가 (0,0), 위쪽이 +y  (엔트리 좌표계)
+   - 1초에 60번 반복 (엔트리 기본 속도)
+   ------------------------------------------------------------------ */
+const W = 480, H = 270, FPS = 60;
+const ORIG = {
+  bird:     { x: -213.06, y: 109.12, scale: 0.5571 },
+  gravity:  -0.15,   // 반복마다 '중력' 변수에 더하는 값
+  jump:     3,       // 스페이스바: '중력' 변수를 3으로 정하기
+  flapEvery: 6,      // 0.1초마다 다음 모양 (60번/초 × 0.1)
+  obstacle: { startX: 250, yMin: -40.7, yMax: 40.7, speed: -3.5, wrapBelow: -300, wrapTo: 270, scale: 0.7741 },
+  road:     { speed: -1, wrapBelow: -470, wrapTo: 470, scale: 0.5 },
+  timerBox: { x: -176.77, y: -123.49, size: 20 * 1.07 }
+};
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const stageEl = document.getElementById("stage");
+
+/* ---------- 그림·소리 불러오기 ---------- */
+function loadImg(src){ return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }); }
+/* 그림 모양(충돌 판정용)은 masks.js에 미리 계산해 둠.
+   — 내 컴퓨터에서 파일로 열면 브라우저가 그림 픽셀 읽기를 막기 때문 */
+function maskOf(name){
+  const m = window.MASKS[name], bin = atob(m.bits), a = new Uint8Array(m.w * m.h);
+  for (let i = 0; i < a.length; i++) a[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1 ? 255 : 0;
+  return a;
+}
+const bgm = new Audio("sound/bgm.mp3"); bgm.loop = true; bgm.volume = 0.55;
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+let muted = store.get("ufg.muted") === "1";
+const muteBtn = document.getElementById("mute");
+function showMute(){ muteBtn.textContent = muted ? "🔇" : "🔊"; bgm.muted = muted; }
+muteBtn.onclick = e => { e.stopPropagation(); muted = !muted; store.set("ufg.muted", muted ? "1" : "0"); showMute(); };
+showMute();
+
+let IMG = null;
+Promise.all(["img/road.png", "img/obstacle.png", "img/bird1.png", "img/bird2.png", "img/bird3.png"].map(loadImg))
+  .then(([road, obstacle, b1, b2, b3]) => {
+    IMG = { road, obstacle, birds: [b1, b2, b3] };
+    IMG.obstacleA = maskOf("obstacle");
+    IMG.birdsA = ["bird1", "bird2", "bird3"].map(maskOf);
+    reset(); fit(); draw();
+  })
+  .catch(err => { document.querySelector("#ready p").textContent = "게임 그림을 불러오지 못했어요. 새로고침해 주세요."; console.error(err); });
+
+/* ---------- 게임 상태 ---------- */
+let state = "ready";       // ready | play | over
+let bird, obs, roads, ticks;
+function rand(a, b){ return a + Math.random() * (b - a); }  // 엔트리 '무작위 수'(소수)
+function reset(){
+  bird = { x: ORIG.bird.x, y: ORIG.bird.y, v: 0, frame: 0 };
+  obs = { x: ORIG.obstacle.startX, y: rand(ORIG.obstacle.yMin, ORIG.obstacle.yMax) };
+  roads = [0, ORIG.road.wrapTo];   // 원본 도로 + 복제본
+  ticks = 0;
+}
+
+/* 한 번 반복(1/60초) — 원작 블록 순서대로 */
+function step(){
+  // 새: 0.1초마다 다음 모양
+  if (ticks % ORIG.flapEvery === 0 && ticks > 0) bird.frame = (bird.frame + 1) % 3;
+  // 새: 중력 변수에 -0.15 더하고, 그만큼 y 이동
+  bird.v += ORIG.gravity; bird.y += bird.v;
+  // 장애물: x -3.5, -300보다 작으면 x=270 (원작처럼 높이는 그대로)
+  obs.x += ORIG.obstacle.speed;
+  if (obs.x < ORIG.obstacle.wrapBelow) obs.x = ORIG.obstacle.wrapTo;
+  // 도로(원본·복제본): x -1, -470보다 작으면 x=470
+  roads = roads.map(x => { x += ORIG.road.speed; return x < ORIG.road.wrapBelow ? ORIG.road.wrapTo : x; });
+  ticks++;
+  // 새: 위쪽 벽·아래쪽 벽·장애물에 닿으면 모두 멈춤
+  if (hitWall() || hitObstacle()) gameOver();
+}
+
+/* ---------- 닿았는지 확인 ---------- */
+function rectOf(img, x, y, s){ const w = img.width * s, h = img.height * s; return { l: x - w / 2, r: x + w / 2, t: y + h / 2, b: y - h / 2, s, img }; }
+function opaqueBounds(img, a){ // 새 그림에서 실제로 색이 있는 부분
+  let t = img.height, b = -1;
+  for (let yy = 0; yy < img.height; yy++) for (let xx = 0; xx < img.width; xx++) if (a[yy * img.width + xx] > 20){ if (yy < t) t = yy; if (yy > b) b = yy; }
+  return { t, b };
+}
+function hitWall(){
+  const img = IMG.birds[bird.frame], s = ORIG.bird.scale, ob = opaqueBounds(img, IMG.birdsA[bird.frame]);
+  const top = bird.y + (img.height / 2 - ob.t) * s, bottom = bird.y + (img.height / 2 - ob.b) * s;
+  return top >= H / 2 || bottom <= -H / 2;
+}
+function hitObstacle(){
+  const A = rectOf(IMG.birds[bird.frame], bird.x, bird.y, ORIG.bird.scale), aA = IMG.birdsA[bird.frame];
+  const B = rectOf(IMG.obstacle, obs.x, obs.y, ORIG.obstacle.scale), aB = IMG.obstacleA;
+  const l = Math.max(A.l, B.l), r = Math.min(A.r, B.r), t = Math.min(A.t, B.t), b = Math.max(A.b, B.b);
+  if (l >= r || b >= t) return false;
+  for (let sy = b; sy < t; sy += 0.5) for (let sx = l; sx < r; sx += 0.5){
+    const ax = Math.floor((sx - A.l) / A.s), ay = Math.floor((A.t - sy) / A.s);
+    const bx = Math.floor((sx - B.l) / B.s), by = Math.floor((B.t - sy) / B.s);
+    if (aA[ay * A.img.width + ax] > 20 && aB[by * B.img.width + bx] > 20) return true;
+  }
+  return false;
+}
+
+/* ---------- 그리기 ---------- */
+function drawImg(img, x, y, s){
+  const w = img.width * s, h = img.height * s;
+  ctx.drawImage(img, W / 2 + x - w / 2, H / 2 - y - h / 2, w, h);
+}
+function draw(){
+  if (!IMG) return;
+  const k = cv.width / W; ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  roads.forEach(x => drawImg(IMG.road, x, 0, ORIG.road.scale));          // 맨 뒤: 도로
+  drawImg(IMG.birds[bird.frame], bird.x, bird.y, ORIG.bird.scale);        // 새
+  drawImg(IMG.obstacle, obs.x, obs.y, ORIG.obstacle.scale);               // 장애물
+  // 맨 앞: 시간 글상자 (흰 바탕 검은 글씨)
+  const txt = seconds().toFixed(3) + "초";
+  ctx.font = `bold ${ORIG.timerBox.size}px -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+  const tw = ctx.measureText(txt).width + 12, th = ORIG.timerBox.size + 6;
+  const cx = W / 2 + ORIG.timerBox.x, cy = H / 2 - ORIG.timerBox.y;
+  ctx.fillStyle = "#fff"; ctx.fillRect(cx - tw / 2, cy - th / 2, tw, th);
+  ctx.fillStyle = "#000"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, cx, cy + 1);
+}
+const seconds = () => ticks / FPS;
+
+/* ---------- 반복 (화면 주사율과 상관없이 1초에 60번) ---------- */
+let last = 0, acc = 0;
+function loop(now){
+  if (state !== "play") return;
+  acc += Math.min(now - last, 100); last = now;
+  while (acc >= 1000 / FPS && state === "play"){ step(); acc -= 1000 / FPS; }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 시작·조작·끝 ---------- */
+const readyEl = document.getElementById("ready"), overEl = document.getElementById("over");
+let overAt = 0;
+function start(){
+  reset(); state = "play"; readyEl.classList.add("hidden"); overEl.classList.add("hidden");
+  bgm.currentTime = 0; bgm.play().catch(() => {});
+  last = performance.now(); acc = 0; requestAnimationFrame(loop);
+}
+function jump(){ bird.v = ORIG.jump; }
+function gameOver(){
+  state = "over"; overAt = performance.now(); bgm.pause();          // 모든 소리 끄기 + 모든 코드 멈추기
+  const sc = seconds(), key = "ufg.flappy.best", best = Math.max(sc, +(store.get(key) || 0));
+  store.set(key, best);
+  document.getElementById("score").textContent = sc.toFixed(3) + "초";
+  document.getElementById("best").textContent = sc >= best && sc > 0 ? "🎉 내 최고 기록!" : `내 최고 기록 ${best.toFixed(3)}초`;
+  draw(); overEl.classList.remove("hidden");
+}
+function press(){
+  if (!IMG) return;
+  if (state === "ready") start();   // 엔트리의 ▶ 시작처럼: 시작만 하고 점프는 다음 누름부터
+  else if (state === "play") jump();
+  else if (performance.now() - overAt > 600) start();   // 부딪히자마자 실수로 다시 시작하지 않게
+}
+addEventListener("keydown", e => {
+  if (e.code === "Space" || e.key === " " || e.code === "ArrowUp"){ e.preventDefault(); if (!e.repeat) press(); }
+});
+stageEl.addEventListener("pointerdown", e => { if (e.target.closest("button")) return; e.preventDefault(); press(); });
+document.getElementById("startBtn").onclick = e => { e.stopPropagation(); press(); };
+document.getElementById("againBtn").onclick = e => { e.stopPropagation(); if (state === "over") start(); };
+document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") bgm.pause(); else if (!document.hidden && state === "play" && !muted) bgm.play().catch(() => {}); });
+
+/* ---------- 화면 크기에 맞추기 (16:9 유지) ---------- */
+function fit(){
+  const box = document.getElementById("box").getBoundingClientRect();
+  const k = Math.max(0.5, Math.min((box.width - 4) / W, (box.height - 4) / H));
+  stageEl.style.width = W * k + "px"; stageEl.style.height = H * k + "px";
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  cv.width = Math.round(W * k * dpr); cv.height = Math.round(H * k * dpr);
+  draw();
+}
+addEventListener("resize", fit);
+reset(); fit();
+</script>
+</body>
+</html>

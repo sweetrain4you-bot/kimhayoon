@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공기 놀이 (하지만 규칙이 조금 바뀐) · 하윤's 펀그라운드</title>
+<meta name="claude:search" content="공기 놀이 (하지만 규칙이 조금 바뀐) — 하윤's 펀그라운드 게임">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#16324f;color:#fff;font-family:"Apple SD Gothic Neo","Malgun Gothic","Nanum Gothic",system-ui,sans-serif}
+  body{display:flex;flex-direction:column;min-height:100%}
+  header{display:flex;align-items:center;gap:10px;padding:10px 14px}
+  header a,header button{color:#fff;text-decoration:none;background:rgba(255,255,255,.14);border:0;border-radius:999px;padding:7px 13px;font:inherit;font-size:14px;cursor:pointer}
+  header a:hover,header button:hover{background:rgba(255,255,255,.25)}
+  header h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  main{flex:1;display:flex;align-items:center;justify-content:center;padding:0 10px}
+  #stage{position:relative;border-radius:14px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.4);background:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+  canvas{display:block;width:100%;height:100%}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(10,30,50,.55);text-align:center;padding:16px}
+  .overlay h2{margin:0;font-size:clamp(22px,4vw,34px);text-shadow:0 2px 8px rgba(0,0,0,.4)}
+  .overlay p{margin:0;font-size:clamp(13px,2vw,16px);line-height:1.5;max-width:30em}
+  .big{background:#ffd84d;color:#3a2a00;border:0;border-radius:999px;padding:12px 30px;font:inherit;font-size:18px;font-weight:800;cursor:pointer;box-shadow:0 4px 0 #c9a100}
+  .big:active{transform:translateY(2px);box-shadow:0 2px 0 #c9a100}
+  #ask{position:absolute;left:4%;right:4%;bottom:4%;display:none;gap:6px}
+  #ask input{flex:1;font:inherit;font-size:16px;padding:8px 12px;border-radius:10px;border:2px solid #4aa3ff;outline:none;color:#111}
+  #ask button{font:inherit;font-size:15px;border:0;border-radius:10px;padding:0 16px;background:#4aa3ff;color:#fff;cursor:pointer}
+  #keys{display:none;gap:8px;justify-content:center;padding:10px;flex-wrap:wrap}
+  #keys button{min-width:56px;height:48px;border-radius:12px;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:18px;font-weight:700;touch-action:none}
+  #keys button.on{background:rgba(255,216,77,.6)}
+  footer{text-align:center;font-size:12px;opacity:.75;padding:8px 10px 14px}
+  #how{text-align:center;font-size:15px;padding:10px 12px 0;line-height:1.5}
+  #how b{color:#ffd84d;margin-right:6px}
+  .overlay .how{background:rgba(0,0,0,.35);border-radius:12px;padding:8px 14px;font-size:clamp(13px,2vw,16px)}
+  .overlay .how b{color:#ffd84d;margin-right:6px}
+  @media (max-width:600px){ .overlay .how{display:none} }   /* 작은 화면에선 아래 줄에만 */
+</style>
+</head>
+<body>
+<header>
+  <a href="../../index.html#study">← 목록으로</a>
+  <h1>공기 놀이 (하지만 규칙이 조금 바뀐)</h1>
+  <button id="restart" title="처음부터">↺ 처음부터</button>
+  <button id="mute" title="소리 켜기/끄기">🔊</button>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="ask"><input id="askIn" maxlength="40" autocomplete="off"><button id="askOk">확인</button></div>
+    <div class="overlay" id="ready">
+      <h2>공기 놀이 (하지만 규칙이 조금 바뀐)</h2>
+      <p class="how"><b>🎮 하는 방법</b>마우스 클릭</p>
+      <p id="readyMsg">불러오는 중…</p>
+      <button class="big" id="startBtn" disabled>▶ 시작</button>
+    </div>
+  </div>
+</main>
+<div id="how"><b>🎮 하는 방법</b>마우스 클릭</div>
+<div id="keys"></div>
+<footer>만든 사람: 하윤 · 엔트리로 만든 원작을 웹에서 그대로 돌아가게 옮겼어요 · 그림·음악: 엔트리 기본 자료</footer>
+
+<script src="project.js"></script>
+<script>
+"use strict";
+/* ===== 엔트리 작품 실행기 =====
+   엔트리 블록(project.js)을 그대로 읽어 한 줄씩 실행합니다.
+   무대 480×270, 가운데가 (0,0), 위쪽이 +y, 1초에 60번 진행. */
+const P = window.ENTRY_PROJECT, MASKS = window.ENTRY_MASKS || {};
+const W = 480, H = 270, FPS = 60;
+const $ = s => document.querySelector(s);
+const cv = $("#cv"), ctx = cv.getContext("2d"), stageEl = $("#stage");
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+};
+
+/* ---------- 값 도우미 ---------- */
+const num = v => { const n = Number(v); return isNaN(n) ? 0 : n; };
+const isNum = v => v !== "" && v !== null && v !== undefined && !isNaN(Number(v)) && typeof v !== "boolean";
+const decimals = v => { const s = String(v); const i = s.indexOf("."); return i < 0 ? 0 : s.length - i - 1; };
+const fix = (n, d) => Number(n.toFixed(Math.min(d, 10)));
+const toRad = d => d * Math.PI / 180;
+
+/* ---------- 그림·소리 불러오기 ---------- */
+const pics = {};   // picture id -> {img, w, h, mask, mw, mh, box}
+const sounds = {}; // sound id -> {src, name, duration}
+function decodeMask(m){
+  const bin = atob(m.bits), a = new Uint8Array(m.w * m.h);
+  let minX = m.w, minY = m.h, maxX = -1, maxY = -1;
+  for (let i = 0; i < a.length; i++) if ((bin.charCodeAt(i >> 3) >> (i & 7)) & 1) {
+    a[i] = 1; const x = i % m.w, y = (i / m.w) | 0;
+    if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  return { a, w: m.w, h: m.h, box: maxX < 0 ? null : [minX, minY, maxX + 1, maxY + 1] };
+}
+function loadAll(){
+  const jobs = [];
+  for (const o of P.objects) {
+    for (const p of o.pictures) {
+      if (pics[p.id]) continue;
+      const img = new Image(), rec = { img, w: p.dimension.width, h: p.dimension.height, name: p.name };
+      const fn = p.filename;
+      if (MASKS[fn]) { const m = decodeMask(MASKS[fn]); rec.mask = m.a; rec.mw = m.w; rec.mh = m.h;
+        rec.box = m.box ? [m.box[0] * rec.w / m.w, m.box[1] * rec.h / m.h, m.box[2] * rec.w / m.w, m.box[3] * rec.h / m.h] : [0,0,0,0]; }
+      else rec.box = [0, 0, rec.w, rec.h];
+      pics[p.id] = rec;
+      jobs.push(new Promise(res => { img.onload = res; img.onerror = () => { console.warn("그림 실패", p.src); res(); }; img.src = p.src; }));
+    }
+    for (const s of o.sounds) sounds[s.id] = { src: s.src, name: s.name, duration: s.duration };
+  }
+  return Promise.all(jobs);
+}
+
+/* ---------- 소리 ---------- */
+let muted = store.get("ufg.muted") === "1", volume = 1;
+const playing = new Set();
+let bgm = null;
+function soundById(id){ if (sounds[id]) return sounds[id]; for (const k in sounds) if (sounds[k].name === id) return sounds[k]; return null; }
+function playSound(id, ent, secs){
+  const s = soundById(id); if (!s) return;
+  const a = new Audio(s.src); a.volume = Math.max(0, Math.min(1, volume)); a.muted = muted;
+  const rec = { a, ent }; playing.add(rec);
+  a.onended = () => playing.delete(rec);
+  a.play().catch(() => playing.delete(rec));
+  if (secs != null) setTimeout(() => { a.pause(); playing.delete(rec); }, Math.max(0, secs) * 1000);
+}
+function stopSounds(ent){ for (const r of [...playing]) if (!ent || r.ent === ent || r.ent.root === ent.root) { r.a.pause(); playing.delete(r); } }
+function playBgm(id){ stopBgm(); const s = soundById(id); if (!s) return; bgm = new Audio(s.src); bgm.loop = true; bgm.volume = Math.max(0, Math.min(1, volume)); bgm.muted = muted; bgm.play().catch(()=>{}); }
+function stopBgm(){ if (bgm) { bgm.pause(); bgm = null; } }
+function applyVolume(){ for (const r of playing) { r.a.volume = Math.max(0, Math.min(1, volume)); r.a.muted = muted; } if (bgm) { bgm.volume = Math.max(0, Math.min(1, volume)); bgm.muted = muted; } }
+function speak(text){
+  const job = { done: false };
+  try {
+    if (muted || !window.speechSynthesis) { job.done = true; return job; }
+    const u = new SpeechSynthesisUtterance(text); u.lang = "ko-KR";
+    u.onend = u.onerror = () => { job.done = true; };
+    speechSynthesis.speak(u);
+    setTimeout(() => { job.done = true; }, 1500 + text.length * 250);   // 음성이 안 나와도 멈추지 않게
+  } catch (err) { job.done = true; }
+  return job;
+}
+function setMuted(m){ muted = m; store.set("ufg.muted", m ? "1" : "0"); $("#mute").textContent = m ? "🔇" : "🔊"; applyVolume(); }
+
+/* ---------- 변수 ---------- */
+let vars = {}, varShown = {};
+let timer = { t: 0, running: false, shown: true };
+let answer = "", answerShown = true;
+const timerVar = P.variables.find(v => v.variableType === "timer");
+const answerVar = P.variables.find(v => v.variableType === "answer");
+function resetVars(){
+  vars = {}; varShown = {};
+  for (const v of P.variables) { vars[v.id] = v.value; varShown[v.id] = !!v.visible; }
+  timer = { t: 0, running: false, shown: false };   // 엔트리 실행 화면처럼 기본은 숨김
+  answer = ""; answerShown = answerVar ? !!answerVar.visible : false;
+}
+const timerValue = () => Number(timer.t.toFixed(3));   // 엔트리처럼 소수점 세 자리
+
+/* ---------- 오브젝트(엔티티) ---------- */
+const objById = {};
+for (const o of P.objects) objById[o.id] = o;
+let ents = [];        // 현재 장면에서 그리는 순서: 0번이 맨 앞
+let allEnts = [];     // 모든 장면의 원본 엔티티
+let scene = null;
+function snapshot(o){
+  const e = o.entity;
+  return { x: e.x, y: e.y, regX: e.regX, regY: e.regY, scaleX: e.scaleX, scaleY: e.scaleY,
+    rotation: e.rotation || 0, direction: e.direction == null ? 90 : e.direction, visible: e.visible !== false,
+    pic: o.selectedPictureId || (o.pictures[0] && o.pictures[0].id), text: o.objectType === "textBox" ? String(e.text != null ? e.text : (o.text || "")) : "",
+    colour: e.colour || "#000000", bgColor: e.bgColor || "transparent", font: e.font || "20px Nanum Gothic",
+    width: e.width, height: e.height, textAlign: e.textAlign || 0, lineBreak: !!e.lineBreak,
+    trans: 0, bright: 0, dialog: null, brush: null, strokes: [] };
+}
+function makeEnt(o){ const e = Object.assign({ obj: o, isClone: false }, snapshot(o)); e.root = e; return e; }
+function curPic(e){ return e.obj.objectType === "sprite" ? pics[e.pic] : null; }
+function setPic(e, id){
+  const p = pics[id]; if (!p) return;
+  const old = curPic(e);
+  if (old) { const ax = e.regX - old.w / 2, ay = e.regY - old.h / 2; e.regX = p.w / 2 + ax; e.regY = p.h / 2 + ay; }
+  e.pic = id;
+}
+function getSize(e){ const p = curPic(e); let w, h; if (p) { w = p.w; h = p.h; } else { const tb = textBox(e); w = tb.w; h = tb.h; } return (w * Math.abs(e.scaleX) + h * Math.abs(e.scaleY)) / 2; }
+function setSize(e, s){ const cur = getSize(e); if (cur === 0) return; s = Math.max(s, 1); const k = s / cur; e.scaleX *= k; e.scaleY *= k; }
+
+/* 화면(아래쪽 +y) 좌표로 바꾸는 변환 */
+function xf(e){
+  const p = curPic(e);
+  let sx = e.scaleX, sy = e.scaleY, rot = 0;
+  const m = e.obj.rotateMethod;
+  if (m === "free") rot = toRad(e.rotation);
+  else if (m === "vertical") { const d = ((e.direction % 360) + 360) % 360; if (d > 180) sx = -sx; }
+  let rx = e.regX, ry = e.regY, w, h;
+  if (p) { w = p.w; h = p.h; }
+  else { const tb = textBox(e); w = tb.w; h = tb.h; rx = w / 2; ry = h / 2; }
+  return { cx: e.x, cy: -e.y, sx, sy, rot, rx, ry, w, h, cos: Math.cos(rot), sin: Math.sin(rot) };
+}
+function toScreen(t, u, v){ const lx = (u - t.rx) * t.sx, ly = (v - t.ry) * t.sy; return [t.cx + lx * t.cos - ly * t.sin, t.cy + lx * t.sin + ly * t.cos]; }
+function toLocal(t, px, py){ const dx = px - t.cx, dy = py - t.cy; const lx = dx * t.cos + dy * t.sin, ly = -dx * t.sin + dy * t.cos; return [lx / t.sx + t.rx, ly / t.sy + t.ry]; }
+function aabb(e, t){
+  t = t || xf(e); const p = curPic(e); const b = p ? p.box : [0, 0, t.w, t.h];
+  const pts = [toScreen(t, b[0], b[1]), toScreen(t, b[2], b[1]), toScreen(t, b[0], b[3]), toScreen(t, b[2], b[3])];
+  return [Math.min(...pts.map(q => q[0])), Math.min(...pts.map(q => q[1])), Math.max(...pts.map(q => q[0])), Math.max(...pts.map(q => q[1]))];
+}
+function solidAt(e, t, px, py){
+  const [u, v] = toLocal(t, px, py);
+  if (u < 0 || v < 0 || u >= t.w || v >= t.h) return false;
+  const p = curPic(e); if (!p || !p.mask) return true;
+  const mx = (u * p.mw / p.w) | 0, my = (v * p.mh / p.h) | 0;
+  return p.mask[my * p.mw + mx] === 1;
+}
+function touching(a, b){
+  if (!a.visible || !b.visible) return false;   // 엔트리처럼 투명도 효과와 상관없이 닿기 판정
+  const ta = xf(a), tb = xf(b), A = aabb(a, ta), B = aabb(b, tb);
+  const x0 = Math.max(A[0], B[0]), y0 = Math.max(A[1], B[1]), x1 = Math.min(A[2], B[2]), y1 = Math.min(A[3], B[3]);
+  if (x0 >= x1 || y0 >= y1) return false;
+  const area = (x1 - x0) * (y1 - y0), step = Math.max(1, Math.sqrt(area / 6000));
+  for (let y = y0 + step / 2; y < y1; y += step) for (let x = x0 + step / 2; x < x1; x += step)
+    if (solidAt(a, ta, x, y) && solidAt(b, tb, x, y)) return true;
+  return false;
+}
+function entsOf(objId){ return ents.filter(e => e.obj.id === objId); }
+
+/* ---------- 글상자 ---------- */
+const FONT_FALLBACK = '"Nanum Gothic","NanumGothic","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+function fontOf(e){ return e.font.replace(/(\d+(\.\d+)?px)\s+.*$/, "$1 " + FONT_FALLBACK); }
+function textBox(e){
+  ctx.save(); ctx.font = fontOf(e);
+  const size = parseFloat((e.font.match(/(\d+(\.\d+)?)px/) || [0, 20])[1]);
+  const lh = size * 1.1; let lines;   // 엔트리 글상자 한 줄 높이(20px → 22)
+  if (e.lineBreak && e.width) {
+    lines = [];
+    for (const para of String(e.text).split("\n")) {
+      let cur = "";
+      for (const ch of para) { if (ctx.measureText(cur + ch).width > e.width && cur) { lines.push(cur); cur = ch; } else cur += ch; }
+      lines.push(cur);
+    }
+  } else lines = String(e.text).split("\n");
+  const kx = fontFit(e);
+  const w = e.lineBreak && e.width ? e.width : Math.max(4, ...lines.map(l => ctx.measureText(l).width * kx));
+  const h = e.lineBreak && e.height ? Math.max(e.height, lines.length * lh) : Math.max(lines.length * lh, size);
+  ctx.restore();
+  return { lines, w, h, lh, size, kx };
+}
+/* 이 컴퓨터 글꼴은 엔트리 글꼴과 폭이 달라서, 엔트리에 저장된 글상자 폭에 맞게 가로로 줄이거나 늘림
+   (글자끼리 겹치지 않게) */
+const fitCache = {};
+function fontFit(e){
+  const o = e.obj, id = o.id;
+  if (fitCache[id] != null) return fitCache[id];
+  let k = 1; const t0 = String(o.entity.text != null ? o.entity.text : (o.text || ""));
+  if (!o.entity.lineBreak && o.entity.width > 0 && t0.trim()) {
+    const m = ctx.measureText(t0).width;   // 이미 fontOf(e)가 설정된 상태에서 불림
+    if (m > 0) k = Math.max(0.6, Math.min(1.4, o.entity.width / m));
+  }
+  return (fitCache[id] = k);
+}
+
+/* ---------- 실행(스레드) ---------- */
+let threads = [];
+let ticks = 0, running = false, stoppedAll = false;
+const keysDown = new Set();
+const mouse = { x: 0, y: 0, down: false, downEnt: null };   // 엔트리 좌표 (위쪽 +y)
+let asking = null;                            // {thread}
+class Thread { constructor(ent, gen){ this.ent = ent; this.gen = gen; this.done = false; } }
+function startThread(ent, stack){ const t = new Thread(ent, null); t.gen = runStack(stack.slice(1), ent, t); threads.push(t); return t; }
+function scriptOf(o){ return o.script || []; }
+function fire(type, match, only){
+  const list = only ? [only] : ents.slice();
+  for (const e of list) for (const stack of scriptOf(e.obj)) {
+    const h = stack[0]; if (!h || h.type !== type) continue;
+    if (match && !match(h)) continue;
+    startThread(e, stack);
+  }
+}
+
+/* 블록 값 읽기 */
+function val(b, e){
+  if (b === null || b === undefined) return b;
+  if (typeof b !== "object") return b;
+  const p = b.params || [];
+  switch (b.type) {
+    case "number": case "text": case "angle": case "color": case "text_color": case "get_pictures": case "get_sounds":
+    case "function_field_label": return p[0];
+    case "get_variable": return vars[p[0]];
+    case "distance_something": { const xy = targetXY(e, p[0]); return xy ? Math.hypot(xy[0] - e.x, xy[1] - e.y) : 0; }
+    case "get_date": { const d = new Date(); return ({ YEAR: d.getFullYear(), MONTH: d.getMonth() + 1, DAY: d.getDate(), HOUR: d.getHours(), MINUTE: d.getMinutes(), SECOND: d.getSeconds() })[p[1]] ?? 0; }
+    /* 엔트리 인터넷 자료 블록(날씨·행사·재난문자)은 엔트리 서버가 있어야 해서 여기선 "?"로 보여 줌 */
+    case "get_korea_area_code": return p[0];
+    case "get_cur_weather": case "count_festival": case "count_disaster_alert": return "?";
+    case "calc_rand": {
+      const a = val(p[1], e), c = val(p[3], e), lo = Math.min(num(a), num(c)), hi = Math.max(num(a), num(c));
+      if (String(a).includes(".") || String(c).includes(".")) return Number((Math.random() * (hi - lo) + lo).toFixed(2));
+      return Math.floor(Math.random() * (hi - lo + 1)) + lo;
+    }
+    case "calc_basic": {
+      const a = val(p[0], e), c = val(p[2], e), op = p[1];
+      if (op === "PLUS") return isNum(a) && isNum(c) ? fix(num(a) + num(c), Math.max(decimals(a), decimals(c))) : String(a) + String(c);
+      if (op === "MINUS") return fix(num(a) - num(c), Math.max(decimals(a), decimals(c)));
+      if (op === "MULTI") return num(a) * num(c);
+      if (op === "DIVIDE") return num(a) / num(c);
+      return 0;
+    }
+    case "boolean_basic_operator": {
+      const a = val(p[0], e), c = val(p[2], e);
+      switch (p[1]) {
+        case "EQUAL": return isNum(a) && isNum(c) ? num(a) === num(c) : String(a) === String(c);
+        case "NOT_EQUAL": return isNum(a) && isNum(c) ? num(a) !== num(c) : String(a) !== String(c);
+        // 둘 다 숫자면 숫자로, 아니면 글자끼리 비교 (엔트리와 같게)
+        case "GREATER": return isNum(a) && isNum(c) ? num(a) > num(c) : String(a) > String(c);
+        case "LESS": return isNum(a) && isNum(c) ? num(a) < num(c) : String(a) < String(c);
+        case "GREATER_OR_EQUAL": return isNum(a) && isNum(c) ? num(a) >= num(c) : String(a) >= String(c);
+        case "LESS_OR_EQUAL": return isNum(a) && isNum(c) ? num(a) <= num(c) : String(a) <= String(c);
+      }
+      return false;
+    }
+    case "boolean_and_or": { const a = !!val(p[0], e), c = !!val(p[2], e); return p[1] === "AND" ? a && c : a || c; }
+    case "boolean_not": return !val(p[1], e);
+    case "get_project_timer_value": return timerValue();
+    case "get_canvas_input_value": return answer;
+    case "text_read": return e.text;
+    case "is_press_some_key": return keysDown.has(Number(p[0]));
+    case "is_clicked": return mouse.down;
+    case "is_object_clicked": return mouse.down && mouse.downEnt === e;
+    case "coordinate_object": {
+      const t = p[1] === "self" ? e : entsOf(p[1])[0] || allEnts.find(x => x.obj.id === p[1]);
+      if (!t) return 0;
+      switch (p[3]) { case "x": return t.x; case "y": return t.y; case "rotation": return t.rotation; case "direction": return t.direction;
+        case "size": return Number(getSize(t).toFixed(1)); case "picture_index": return t.obj.pictures.findIndex(q => q.id === t.pic) + 1;
+        case "picture_name": return (pics[t.pic] || {}).name || ""; }
+      return 0;
+    }
+    case "reach_something": return reach(e, p[1]);
+    default: console.warn("모르는 값 블록", b.type); return 0;
+  }
+}
+function reach(e, target){
+  if (!e.visible) return false;
+  if (target === "mouse") return solidAt(e, xf(e), mouse.x, -mouse.y);
+  if (target && target.startsWith("wall")) {
+    const b = aabb(e);
+    const up = b[1] < -H / 2, down = b[3] > H / 2, left = b[0] < -W / 2, right = b[2] > W / 2;
+    return target === "wall_up" ? up : target === "wall_down" ? down : target === "wall_left" ? left : target === "wall_right" ? right : up || down || left || right;
+  }
+  for (const o of entsOf(target)) if (o !== e && touching(e, o)) return true;
+  return false;
+}
+function targetXY(e, target){
+  if (target === "mouse") return [mouse.x, mouse.y];
+  const t = entsOf(target)[0]; return t ? [t.x, t.y] : null;
+}
+
+/* 블록 실행 (제너레이터: yield 하면 다음 장면틀까지 쉼) */
+const STOP = { stop: true };
+function* runStack(blocks, e, th){
+  for (const b of blocks) {
+    if (th.done) return;
+    const r = yield* runBlock(b, e, th);
+    if (r === STOP || th.done) return;
+  }
+}
+function* waitTicks(n, th){ const end = ticks + n; while (ticks < end) { yield; if (th.done) return; } }
+function* runBlock(b, e, th){
+  const p = b.params || [], st = b.statements || [];
+  switch (b.type) {
+    /* 흐름 */
+    case "repeat_inf": for (;;) { yield* runStack(st[0] || [], e, th); if (th.done) return; yield; }
+    case "repeat_basic": { const n = Math.round(num(val(p[0], e))); for (let i = 0; i < n; i++) { yield* runStack(st[0] || [], e, th); if (th.done) return; yield; } return; }
+    case "repeat_while_true": for (;;) { const c = !!val(p[0], e); if (p[1] === "until" ? c : !c) return; yield* runStack(st[0] || [], e, th); if (th.done) return; yield; }
+    case "_if": if (val(p[0], e)) yield* runStack(st[0] || [], e, th); return;
+    case "if_else": yield* runStack((val(p[0], e) ? st[0] : st[1]) || [], e, th); return;
+    case "wait_second": { const n = Math.max(0, num(val(p[0], e))); yield* waitTicks(Math.max(1, Math.round(n * FPS)), th); return; }
+    case "wait_until_true": while (!val(p[0], e)) { yield; if (th.done) return; } return;
+    case "stop_object": {
+      const how = p[0];
+      if (how === "all") { stoppedAll = true; for (const t of threads) t.done = true; return STOP; }
+      if (how === "thisOnly") { for (const t of threads) if (t.ent === e) t.done = true; return STOP; }
+      if (how === "thisThread") { th.done = true; return STOP; }
+      if (how === "otherThread") { for (const t of threads) if (t.ent === e && t !== th) t.done = true; return; }
+      if (how === "other_objects") { for (const t of threads) if (t.ent.obj !== e.obj) t.done = true; return; }
+      return;
+    }
+    case "restart_project": restartProject(); return STOP;
+    case "message_cast": fire("when_message_cast", h => h.params[1] === p[0]); return;
+    case "start_scene": goScene(p[0]); return STOP;
+    case "start_neighbor_scene": {
+      const i = P.scenes.findIndex(s => s.id === scene.id), j = p[0] === "prev" ? i - 1 : i + 1;
+      if (j >= 0 && j < P.scenes.length) { goScene(P.scenes[j].id); return STOP; }
+      return;
+    }
+    /* 움직임 */
+    case "move_x": e.x += num(val(p[0], e)); return;
+    case "move_y": e.y += num(val(p[0], e)); return;
+    case "locate_x": e.x = num(val(p[0], e)); return;
+    case "locate_y": e.y = num(val(p[0], e)); return;
+    case "locate_xy": e.x = num(val(p[0], e)); e.y = num(val(p[1], e)); return;
+    case "locate": { const xy = targetXY(e, p[0]); if (xy) { e.x = xy[0]; e.y = xy[1]; } return; }
+    case "locate_object_time": {
+      const n = Math.max(1, Math.round(num(val(p[0], e)) * FPS)), xy = targetXY(e, p[1]); if (!xy) return;
+      const dx = (xy[0] - e.x) / n, dy = (xy[1] - e.y) / n;
+      for (let i = 0; i < n; i++) { e.x += dx; e.y += dy; yield; if (th.done) return; }
+      return;
+    }
+    case "locate_xy_time": {
+      const n = Math.max(1, Math.round(num(val(p[0], e)) * FPS)), tx = num(val(p[1], e)), ty = num(val(p[2], e));
+      const dx = (tx - e.x) / n, dy = (ty - e.y) / n;
+      for (let i = 0; i < n; i++) { e.x += dx; e.y += dy; yield; if (th.done) return; }
+      return;
+    }
+    case "move_direction": { const d = num(val(p[0], e)), a = toRad(e.rotation + e.direction - 90); e.x += d * Math.cos(a); e.y -= d * Math.sin(a); return; }
+    case "rotate_relative": e.rotation = (e.rotation + num(val(p[0], e))) % 360; return;
+    case "direction_relative": e.direction = (e.direction + num(val(p[0], e))) % 360; return;
+    case "rotate_absolute": e.rotation = num(val(p[0], e)) % 360; return;
+    case "direction_absolute": e.direction = num(val(p[0], e)) % 360; return;
+    case "see_angle_object": {
+      const xy = targetXY(e, p[0]); if (!xy) return;
+      const dx = xy[0] - e.x, dy = xy[1] - e.y; if (dx === 0 && dy === 0) return;
+      const ang = Math.atan2(dx, dy) * 180 / Math.PI;
+      e.rotation = ((ang - e.direction) % 360 + 360) % 360; return;
+    }
+    case "bounce_wall": {
+      const bb = aabb(e); let h = e.rotation + e.direction - 90; // 화면 각도 (0=오른쪽, 시계방향)
+      let changed = false;
+      if (bb[0] < -W / 2 && Math.cos(toRad(h)) < 0 || bb[2] > W / 2 && Math.cos(toRad(h)) > 0) { h = 180 - h; changed = true; }
+      if (bb[1] < -H / 2 && Math.sin(toRad(h)) < 0 || bb[3] > H / 2 && Math.sin(toRad(h)) > 0) { h = -h; changed = true; }
+      // 엔트리처럼: 회전 방식이 '자유'면 그림(회전값)을 돌리고, 아니면 이동 방향만 바꿈
+      if (changed) { const v = h + 90 - (e.obj.rotateMethod === "free" ? e.direction : e.rotation);
+        if (e.obj.rotateMethod === "free") e.rotation = (v % 360 + 360) % 360; else e.direction = (v % 360 + 360) % 360; }
+      return;
+    }
+    /* 생김새 */
+    case "show": e.visible = true; return;
+    case "hide": e.visible = false; return;
+    case "change_to_some_shape": {
+      const v = val(p[0], e);
+      if (pics[v] && e.obj.pictures.some(q => q.id === v)) setPic(e, v);
+      else { const byName = e.obj.pictures.find(q => q.name === v); const idx = e.obj.pictures[num(v) - 1];
+        if (byName) setPic(e, byName.id); else if (idx) setPic(e, idx.id); }
+      return;
+    }
+    case "change_to_next_shape": {
+      const L = e.obj.pictures, i = L.findIndex(q => q.id === e.pic); if (i < 0 || !L.length) return;
+      setPic(e, L[(i + (p[0] === "prev" ? L.length - 1 : 1)) % L.length].id); return;
+    }
+    case "change_effect_amount": { const v = num(val(p[1], e)); if (p[0] === "transparency") e.trans = Math.max(0, Math.min(100, v)); else if (p[0] === "brightness") e.bright = Math.max(-100, Math.min(100, v)); return; }
+    case "add_effect_amount": { const v = num(val(p[1], e)); if (p[0] === "transparency") e.trans = Math.max(0, Math.min(100, e.trans + v)); else if (p[0] === "brightness") e.bright = Math.max(-100, Math.min(100, e.bright + v)); return; }
+    case "erase_all_effects": e.trans = 0; e.bright = 0; return;
+    // 엔트리의 '크기' = (그림 가로×배율 + 세로×배율) ÷ 2  (속성 창에 보이는 크기 값)
+    case "change_scale_size": setSize(e, getSize(e) + num(val(p[0], e))); return;
+    case "set_scale_size": setSize(e, num(val(p[0], e))); return;
+    case "change_object_index": {
+      const i = ents.indexOf(e); if (i < 0) return; ents.splice(i, 1);
+      if (p[0] === "FRONT") ents.unshift(e); else if (p[0] === "BACK") ents.push(e);
+      else if (p[0] === "FORWARD") ents.splice(Math.max(0, i - 1), 0, e); else ents.splice(Math.min(ents.length, i + 1), 0, e);
+      return;
+    }
+    case "dialog": { const t = val(p[0], e); e.dialog = String(t); return; }
+    case "dialog_time": { e.dialog = String(val(p[0], e)); yield* waitTicks(Math.max(1, Math.round(num(val(p[1], e)) * FPS)), th); e.dialog = null; return; }
+    case "remove_dialog": e.dialog = null; return;
+    /* 글상자 */
+    case "text_write": e.text = String(val(p[0], e)); return;
+    case "text_append": e.text = e.text + String(val(p[0], e)); return;
+    case "text_prepend": e.text = String(val(p[0], e)) + e.text; return;
+    case "text_change_font_color": e.colour = val(p[0], e); return;
+    case "text_change_font": return;   // 엔트리 글꼴은 여기 없어서 기본 글꼴 그대로
+    /* 모양 뒤집기(엔트리 이름이 헷갈림: flip_y = 좌우, flip_x = 상하) */
+    case "flip_y": e.scaleX = -e.scaleX; return;
+    case "flip_x": e.scaleY = -e.scaleY; return;
+    /* 읽어 주기: 브라우저 음성(한국어)으로 읽음 */
+    case "read_text": speak(String(val(p[0], e))); return;
+    case "read_text_wait_with_block": { const job = speak(String(val(p[0], e))); let n = 0; while (!job.done && n++ < FPS * 20) yield* waitTicks(1, th); return; }
+    case "text_change_bg_color": e.bgColor = val(p[0], e); return;
+    /* 붓 */
+    // 엔트리는 움직이는 순간 선을 그음 → 붓 상태를 바꾸기 전에 지금까지 움직인 선을 먼저 남김
+    case "start_drawing": if (e.brush) penFlush(e); else e.brush = { color: e.brushColor || "#000000", size: e.brushSize || 1, x: e.x, y: e.y }; return;
+    case "stop_drawing": if (e.brush) penFlush(e); e.brush = null; return;
+    case "set_color": e.brushColor = val(p[0], e); if (e.brush) { penFlush(e); e.brush.color = e.brushColor; } return;
+    case "set_thickness": e.brushSize = Math.max(1, num(val(p[0], e))); if (e.brush) { penFlush(e); e.brush.size = e.brushSize; } return;
+    case "brush_erase_all": e.strokes = []; return;
+    case "brush_stamp": { const pic = curPic(e); if (pic) { const t = xf(e); e.strokes.push(["S", pic, t, 1 - e.trans / 100]); } return; }
+    /* 소리 */
+    case "sound_something_with_block": playSound(val(p[0], e), e); return;
+    case "sound_something_second_with_block": playSound(val(p[0], e), e, num(val(p[1], e))); return;
+    case "sound_something_wait_with_block": { const s = soundById(val(p[0], e)); playSound(val(p[0], e), e); if (s) yield* waitTicks(Math.round((s.duration || 0) * FPS), th); return; }
+    case "sound_silent_all": if (p[0] === "thisOnly") stopSounds(e); else { stopSounds(null); stopBgm(); } return;
+    case "sound_volume_change": volume = Math.max(0, Math.min(1, volume + num(val(p[0], e)) / 100)); applyVolume(); return;
+    case "sound_volume_set": volume = Math.max(0, Math.min(1, num(val(p[0], e)) / 100)); applyVolume(); return;
+    case "play_bgm": playBgm(val(p[0], e)); return;
+    case "stop_bgm": stopBgm(); return;
+    /* 변수 */
+    case "set_variable": vars[p[0]] = val(p[1], e); return;
+    case "change_variable": {
+      const a = vars[p[0]], c = val(p[1], e);
+      vars[p[0]] = isNum(a) && isNum(c) ? fix(num(a) + num(c), Math.max(decimals(a), decimals(c))) : String(a) + String(c);
+      return;
+    }
+    case "show_variable": varShown[p[0]] = true; return;
+    case "hide_variable": varShown[p[0]] = false; return;
+    case "choose_project_timer_action":
+      if (p[1] === "START") timer.running = true; else if (p[1] === "STOP") timer.running = false; else if (p[1] === "RESET") { timer.t = 0; timer.running = false; }   // 엔트리: 초기화하면 멈춤
+      return;
+    case "set_visible_project_timer": timer.shown = p[1] !== "HIDE"; return;
+    case "set_visible_answer": answerShown = p[0] !== "HIDE"; return;
+    case "set_visible_speech_to_text": return;
+    case "ask_and_wait": {
+      const q = String(val(p[0], e)); e.dialog = e.visible ? q : null;
+      showAsk(e.visible ? "" : q);
+      const req = { done: false, th }; asking = req;
+      while (!req.done) { yield; if (th.done) { if (asking === req) hideAsk(); return; } }
+      e.dialog = null; return;
+    }
+    /* 복제 */
+    case "create_clone": {
+      if (ents.filter(x => x.isClone).length >= 360) return;
+      const src = p[0] === "self" ? e : entsOf(p[0])[0]; if (!src) return;
+      const c = Object.assign({}, src, { isClone: true, dialog: null, brush: null, strokes: [] });
+      c.root = src.root;
+      const i = ents.indexOf(src); ents.splice(i + 1, 0, c);
+      fire("when_clone_start", null, c);
+      return;
+    }
+    case "delete_clone": if (e.isClone) { const i = ents.indexOf(e); if (i >= 0) ents.splice(i, 1); for (const t of threads) if (t.ent === e) t.done = true; return STOP; } return;
+    case "remove_all_clones": ents = ents.filter(x => !x.isClone || x.obj !== e.obj); return;
+    /* 함수 (이 작품들에서는 만들기만 하고 부르지 않음) */
+    case "function_create": return;
+    default: console.warn("모르는 블록", b.type); return;
+  }
+}
+
+/* ---------- 장면 ---------- */
+function goScene(id){
+  for (const t of threads) t.done = true;
+  threads = [];
+  stopSounds(null);   // 엔트리: 장면이 바뀌면 앞 장면 소리를 끔
+  scene = P.scenes.find(s => s.id === id) || P.scenes[0];
+  ents = allEnts.filter(e => e.obj.scene === scene.id);
+  for (const e of ents) Object.assign(e, snapshot(e.obj));
+  hideAsk();
+  fire("when_scene_start");
+}
+function restartProject(){
+  for (const t of threads) t.done = true;
+  threads = []; stopSounds(null); stopBgm(); volume = 1; try { speechSynthesis.cancel(); } catch (err) {}
+  resetVars(); stoppedAll = false; ticks = 0;
+  allEnts = P.objects.map(makeEnt);
+  scene = P.scenes[0];
+  ents = allEnts.filter(e => e.obj.scene === scene.id);
+  hideAsk();
+  fire("when_run_button_click");
+  fire("when_scene_start");
+}
+
+function penFlush(e){
+  const b = e.brush;
+  if (b.x !== e.x || b.y !== e.y) {
+    e.strokes.push([b.x, b.y, e.x, e.y, b.color, b.size]);
+    if (e.strokes.length > 200000) e.strokes.splice(0, 50000);
+    b.x = e.x; b.y = e.y;
+  }
+}
+
+/* ---------- 한 틱 ---------- */
+function step(){
+  ticks++;
+  if (timer.running) timer.t += 1 / FPS;
+  const list = threads;
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i]; if (t.done) continue;
+    try { const r = t.gen.next(); if (r.done) t.done = true; }
+    catch (err) { console.error(err); t.done = true; }
+    if (threads !== list) break;           // 장면이 바뀜
+  }
+  threads = threads.filter(t => !t.done);
+  for (const e of ents) if (e.brush) penFlush(e);
+}
+
+/* ---------- 그리기 ---------- */
+let scale = 1;
+function fit(){
+  const maxW = Math.min(window.innerWidth - 20, 1100), maxH = window.innerHeight - 150 - ($("#how").offsetHeight || 0) - ($("#keys").style.display === "flex" ? 68 : 0);
+  let w = maxW, h = w * H / W; if (h > maxH) { h = Math.max(160, maxH); w = h * W / H; }
+  stageEl.style.width = w + "px"; stageEl.style.height = h + "px";
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); scale = cv.width / W;
+}
+function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+/* 붓 자국·도장: 오브젝트마다 투명한 그림판에 쌓아 두고 새로 생긴 것만 덧그림(엔트리처럼 지워지지 않음) */
+function drawPenLayer(e){
+  let L = e.penLayer;
+  if (!L || L.c.width !== cv.width || L.c.height !== cv.height || L.n > e.strokes.length || L.first !== e.strokes[0]) {
+    const c = document.createElement("canvas");
+    c.width = cv.width; c.height = cv.height;
+    L = e.penLayer = { c, g: c.getContext("2d"), n: 0, first: e.strokes[0] };
+  }
+  const g = L.g;
+  g.setTransform(scale, 0, 0, scale, cv.width / 2, cv.height / 2); g.lineCap = "round";
+  for (let i = L.n; i < e.strokes.length; i++) {
+    const s = e.strokes[i];
+    if (s[0] === "S") {
+      const t = s[2], pic = s[1];
+      if (!(pic.img.complete && pic.img.naturalWidth)) break;   // 그림이 아직 안 읽혔으면 다음에
+      g.save(); g.globalAlpha = s[3]; g.translate(t.cx, t.cy); g.rotate(t.rot); g.scale(t.sx, t.sy);
+      g.drawImage(pic.img, -t.rx, -t.ry, pic.w, pic.h); g.restore(); g.lineCap = "round";
+    } else { g.strokeStyle = s[4]; g.lineWidth = s[5]; g.beginPath(); g.moveTo(s[0], -s[1]); g.lineTo(s[2], -s[3]); g.stroke(); }
+    L.n = i + 1;
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(L.c, 0, 0); ctx.restore();
+}
+function drawEnt(e){
+  if (e.strokes.length) drawPenLayer(e);
+  if (!e.visible || e.trans >= 100) return;
+  const t = xf(e);
+  ctx.save();
+  ctx.globalAlpha = 1 - e.trans / 100;
+  if (e.bright) ctx.filter = "brightness(" + Math.max(0, 1 + e.bright / 255) + ")";
+  ctx.translate(t.cx, t.cy); ctx.rotate(t.rot); ctx.scale(t.sx, t.sy);
+  const p = curPic(e);
+  if (p) { if (p.img.complete && p.img.naturalWidth) ctx.drawImage(p.img, -t.rx, -t.ry, p.w, p.h); }
+  else {
+    const tb = textBox(e);
+    if (e.bgColor && e.bgColor !== "transparent") { ctx.fillStyle = e.bgColor; ctx.fillRect(-tb.w / 2, -tb.h / 2, tb.w, tb.h); }
+    ctx.fillStyle = e.colour; ctx.font = fontOf(e); ctx.textBaseline = "middle";
+    ctx.textAlign = e.textAlign === 1 ? "left" : e.textAlign === 2 ? "right" : "center";
+    const ax = e.textAlign === 1 ? -tb.w / 2 : e.textAlign === 2 ? tb.w / 2 : 0;
+    ctx.scale(tb.kx, 1);
+    // 여러 줄 글상자(줄바꿈 켬)는 엔트리처럼 글상자 위쪽부터 씀, 한 줄 글상자는 가운데
+    const top = e.lineBreak && e.height ? 0 : (tb.h - tb.lines.length * tb.lh) / 2;
+    tb.lines.forEach((l, i) => ctx.fillText(l, ax / tb.kx, -tb.h / 2 + tb.lh * (i + 0.5) + top));
+  }
+  ctx.restore();
+}
+function drawBubble(e){
+  if (!e.dialog || !e.visible) return;
+  const b = aabb(e);
+  ctx.save(); ctx.font = "bold 13px " + FONT_FALLBACK;
+  const words = e.dialog.split("\n"), lines = [];
+  for (const para of words) { let cur = ""; for (const ch of para) { if (ctx.measureText(cur + ch).width > 150 && cur) { lines.push(cur); cur = ch; } else cur += ch; } lines.push(cur); }
+  const w = Math.max(30, ...lines.map(l => ctx.measureText(l).width)) + 16, h = lines.length * 17 + 10;
+  let x = Math.min(W / 2 - w - 2, Math.max(-W / 2 + 2, b[2] - 10)), y = Math.max(-H / 2 + 2, b[1] - h - 8);
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#4f80ff"; ctx.lineWidth = 1.5;
+  roundRect(x, y, w, h, 8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#222"; ctx.textBaseline = "top"; lines.forEach((l, i) => ctx.fillText(l, x + 8, y + 6 + i * 17));
+  ctx.restore();
+}
+function drawWatcher(name, value, x, y){
+  ctx.save(); ctx.font = "bold 11px " + FONT_FALLBACK; ctx.textBaseline = "middle";
+  const nw = ctx.measureText(name).width, vw = Math.max(24, ctx.measureText(String(value)).width + 10), w = nw + vw + 16;
+  ctx.fillStyle = "rgba(255,255,255,.92)"; ctx.strokeStyle = "#8fb0e8"; roundRect(x, y, w, 20, 5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#2b4a8a"; ctx.fillText(name, x + 6, y + 10);
+  ctx.fillStyle = "#ff9b38"; roundRect(x + nw + 10, y + 3, vw, 14, 4); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(String(value), x + nw + 10 + vw / 2, y + 10);
+  ctx.restore();
+}
+function draw(){
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(scale, 0, 0, scale, cv.width / 2, cv.height / 2);
+  for (let i = ents.length - 1; i >= 0; i--) drawEnt(ents[i]);
+  for (const e of ents) drawBubble(e);
+  for (const v of P.variables) {
+    if (v.variableType === "timer") { if (timer.shown) drawWatcher(v.name, timerValue(), v.x == null ? -230 : v.x, v.y == null ? -125 : v.y); continue; }
+    if (v.variableType === "answer") { if (answerShown && (v.x != null)) drawWatcher(v.name, answer, v.x, v.y); continue; }
+    if (varShown[v.id] && !v.object) drawWatcher(v.name, vars[v.id], v.x, v.y);
+  }
+}
+
+/* ---------- 질문 입력 ---------- */
+function showAsk(placeholder){ const box = $("#ask"), inp = $("#askIn"); box.style.display = "flex"; inp.value = ""; inp.placeholder = placeholder || "여기에 입력하고 Enter"; setTimeout(() => inp.focus(), 0); }
+function hideAsk(){ $("#ask").style.display = "none"; if (asking) asking.done = true; asking = null; }
+function submitAsk(){ if (!asking) return; answer = $("#askIn").value; asking.done = true; asking = null; $("#ask").style.display = "none"; cv.focus && cv.focus(); }
+$("#askOk").addEventListener("click", submitAsk);
+$("#askIn").addEventListener("keydown", ev => { ev.stopPropagation(); if (ev.key === "Enter") submitAsk(); });
+
+/* ---------- 입력 ---------- */
+const KEY_ALIAS = { " ": 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13 };
+function keyCodeOf(ev){ if (ev.keyCode) return ev.keyCode; if (KEY_ALIAS[ev.key] != null) return KEY_ALIAS[ev.key]; return ev.key && ev.key.length === 1 ? ev.key.toUpperCase().charCodeAt(0) : 0; }
+function pressKey(code){
+  if (!running) return;
+  keysDown.add(code);
+  fire("when_some_key_pressed", h => Number(h.params[1]) === code);
+}
+function releaseKey(code){ keysDown.delete(code); }
+addEventListener("keydown", ev => {
+  if (document.activeElement === $("#askIn")) return;
+  const code = keyCodeOf(ev);
+  if ([32, 37, 38, 39, 40].includes(code)) ev.preventDefault();
+  if (ev.repeat && keysDown.has(code)) { if (running) fire("when_some_key_pressed", h => Number(h.params[1]) === code); return; }
+  pressKey(code);
+});
+addEventListener("keyup", ev => releaseKey(keyCodeOf(ev)));
+addEventListener("blur", () => keysDown.clear());
+function stagePoint(ev){ const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W - W / 2, -((ev.clientY - r.top) / r.height * H - H / 2)]; }
+cv.addEventListener("pointermove", ev => { [mouse.x, mouse.y] = stagePoint(ev); });
+cv.addEventListener("pointerdown", ev => {
+  [mouse.x, mouse.y] = stagePoint(ev); mouse.down = true; mouse.downEnt = null;
+  if (!running) return;
+  fire("mouse_clicked");   // 마우스를 클릭했을 때
+  for (const e of ents) {
+    if (!e.visible || e.trans >= 100) continue;
+    const handles = scriptOf(e.obj).some(s => s[0] && s[0].type === "when_object_click");
+    // 배경이 투명한 글상자는 클릭을 가리지 않음(클릭 블록이 있으면 받음)
+    if (e.obj.objectType === "textBox" && !handles && (!e.bgColor || e.bgColor === "transparent")) continue;
+    if (solidAt(e, xf(e), mouse.x, -mouse.y)) { mouse.downEnt = e; if (handles) fire("when_object_click", null, e); break; }
+  }
+});
+addEventListener("pointerup", () => { mouse.down = false; mouse.downEnt = null; });
+addEventListener("pointercancel", () => { mouse.down = false; });
+
+/* 휴대폰용 화면 버튼: 작품이 쓰는 키만 */
+(function buildKeys(){
+  const used = new Set();
+  const walk = b => { if (!b || typeof b !== "object") return; if (Array.isArray(b)) return b.forEach(walk);
+    if (b.type === "when_some_key_pressed") used.add(Number(b.params[1])); if (b.type === "is_press_some_key") used.add(Number(b.params[0]));
+    (b.params || []).forEach(walk); (b.statements || []).forEach(walk); };
+  P.objects.forEach(o => walk(o.script));
+  const LABEL = { 32: "스페이스", 37: "◀", 38: "▲", 39: "▶", 40: "▼", 13: "Enter" };
+  const order = [37, 38, 40, 39, 87, 65, 83, 68, 82, 32, 13];
+  const codes = [...used].sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
+  const box = $("#keys");
+  for (const c of codes) {
+    const bt = document.createElement("button"); bt.textContent = LABEL[c] || String.fromCharCode(c);
+    const on = ev => { ev.preventDefault(); bt.classList.add("on"); pressKey(c); };
+    const off = ev => { ev.preventDefault(); bt.classList.remove("on"); releaseKey(c); };
+    bt.addEventListener("pointerdown", on); bt.addEventListener("pointerup", off); bt.addEventListener("pointerleave", off); bt.addEventListener("pointercancel", off);
+    box.appendChild(bt);
+  }
+  if (codes.length && matchMedia("(pointer: coarse)").matches) box.style.display = "flex";
+})();
+
+/* ---------- 시작 ---------- */
+let acc = 0, last = 0;
+function loop(now){
+  if (running && !window.__manual) {
+    if (!last) last = now;
+    acc += Math.min(now - last, 250); last = now;
+    while (acc >= 1000 / FPS) { step(); acc -= 1000 / FPS; }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+$("#mute").addEventListener("click", () => setMuted(!muted));
+$("#restart").addEventListener("click", () => { if (running) restartProject(); });
+$("#startBtn").addEventListener("click", () => {
+  $("#ready").style.display = "none"; running = true; last = 0; acc = 0; restartProject();
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (bgm) bgm.pause(); } else { last = 0; if (bgm && running) bgm.play().catch(()=>{}); } });
+addEventListener("resize", fit);
+setMuted(muted);
+resetVars();
+allEnts = P.objects.map(makeEnt); scene = P.scenes[0]; ents = allEnts.filter(e => e.obj.scene === scene.id);
+fit();
+loadAll().then(() => {
+  $("#readyMsg").textContent = "▶ 시작을 누르면 엔트리에서처럼 작품이 실행돼요.";
+  $("#startBtn").disabled = false;
+});
+requestAnimationFrame(loop);
+
+/* 시험용 손잡이 */
+window.__game = { step, get ents(){ return ents; }, get scene(){ return scene; }, get vars(){ return vars; }, get threads(){ return threads; }, pressKey, releaseKey, mouse, fire, goScene, restartProject, get ticks(){ return ticks; }, start(){ $("#startBtn").click(); }, objById, entsOf, pics };
+</script>
+</body>
+</html>

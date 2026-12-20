@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>하윤's 펀그라운드</title>
+<meta name="claude:search" content="초등학생이 엔트리로 만든 게임들을 모아 둔 놀이터 사이트. 게임 카드를 골라 브라우저에서 바로 플레이한다. 하늘과 잔디 그림의 밝은 어린이용 게임 포털.">
+<meta name="description" content="초등학생 하윤이가 엔트리로 만든 게임을 모아 둔 놀이터">
+<style>
+  :root{--sky:#00b0ff;--grass:#2fa84f;--sun:#ffd84d;--ink:#17324a}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;color:var(--ink);
+       background:linear-gradient(#bfeaff 0,#e9f8ff 420px,#f6fbf4 100%);min-height:100vh}
+  .hero{position:relative;text-align:center;padding:48px 16px 70px;overflow:hidden}
+  .hero::after{content:"";position:absolute;left:-5%;right:-5%;bottom:-40px;height:90px;background:var(--grass);border-radius:50% 50% 0 0}
+  .sun{position:absolute;top:-18px;right:-14px;width:84px;height:84px;border-radius:50%;background:var(--sun);box-shadow:0 0 0 12px rgba(255,216,77,.3)}
+  .cloud{position:absolute;background:#fff;border-radius:999px;opacity:.9}
+  h1{font-size:clamp(34px,8vw,64px);margin:0;letter-spacing:-.02em;position:relative;z-index:1}
+  h1 span{color:#ff6b3d}
+  .tag{font-size:clamp(15px,3.6vw,19px);margin:10px 0 0;position:relative;z-index:1}
+  main{max-width:1040px;margin:0 auto;padding:28px 16px 40px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+  .card{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(23,50,74,.12);text-decoration:none;color:inherit;
+        display:flex;flex-direction:column;transition:transform .15s, box-shadow .15s}
+  a.card:hover{transform:translateY(-4px);box-shadow:0 12px 26px rgba(23,50,74,.18)}
+  .card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#cfefff}
+  .card .body{padding:12px 14px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+  .card h2{font-size:19px;margin:0}
+  .card p{margin:0;font-size:14px;line-height:1.5;color:#3f5568;flex:1}
+  .meta{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{font-size:12px;background:#eef6fb;border-radius:999px;padding:2px 9px}
+  .play{align-self:flex-start;margin-top:4px;background:var(--sun);color:#3a2a00;font-weight:800;border-radius:999px;padding:7px 18px;font-size:15px}
+  .soon{border:2px dashed #b9d6e6;background:rgba(255,255,255,.6);box-shadow:none;align-items:center;justify-content:center;min-height:220px;text-align:center;color:#6b8394}
+  .about{display:flex;gap:18px;align-items:center;background:rgba(255,255,255,.85);border-radius:18px;
+         box-shadow:0 3px 12px rgba(23,50,74,.08);padding:14px 18px 14px 14px;margin:0 0 26px}
+  .about img{flex:0 0 200px;width:200px;aspect-ratio:4/3;object-fit:cover;object-position:68% 45%;border-radius:12px;display:block}
+  .about .who{font-size:12px;font-weight:800;color:var(--grass);letter-spacing:.04em;margin:0 0 2px}
+  .about h2{font-size:19px;margin:0 0 6px}
+  .about p{margin:0 0 4px;font-size:14.5px;line-height:1.65;color:#3f5568}
+  .about p:last-child{margin-bottom:0}
+  .about strong{color:var(--ink)}
+  @media (max-width:680px){ .about{gap:12px;padding:10px;align-items:flex-start}
+    .about img{flex-basis:96px;width:96px;aspect-ratio:3/4;object-position:66% 50%}
+    .about h2{font-size:16px} .about p{font-size:13.5px;line-height:1.6} }
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+  .tab{font:inherit;font-size:16px;font-weight:800;border:0;border-radius:999px;padding:9px 18px;background:#fff;color:var(--ink);
+       box-shadow:0 3px 10px rgba(23,50,74,.10);cursor:pointer}
+  .tab .n{font-weight:600;opacity:.6;margin-left:4px}
+  .tab[aria-selected="true"]{background:var(--sky);color:#fff}
+  .tab[aria-selected="true"] .n{opacity:.85}
+  @media (max-width:680px){ .about{grid-template-columns:1fr;padding:14px} }
+  footer{text-align:center;font-size:13px;color:#5f7484;padding:10px 16px 34px;line-height:1.7}
+</style>
+</head>
+<body>
+  <section class="hero">
+    <div class="sun"></div>
+    <div class="cloud" style="width:120px;height:34px;top:40px;left:8%"></div>
+    <div class="cloud" style="width:80px;height:24px;top:90px;left:20%"></div>
+    <h1>하윤's <span>펀그라운드</span></h1>
+    <p class="tag">하윤이가 엔트리로 직접 만든 게임을 모아 둔 놀이터예요. 하나씩 골라서 해 보세요!</p>
+  </section>
+
+  <main>
+    <section class="about" aria-label="만든 사람 소개">
+      <img src="img/hayun.jpg" alt="전망대에서 바다를 내려다보는 하윤이의 뒷모습">
+      <div>
+        <p class="who">만든 사람</p>
+        <h2>안녕하세요, 하윤이에요!</h2>
+        <p>다섯 살 때 엔트리를 처음 만났어요. 블록을 이리저리 끼워 보며 놀다가, <strong>초등학교에 들어가면서부터 직접 게임을 만들기 시작</strong>했어요. 아이디어는 제 경험과 가족들의 대화에서 얻었어요.</p>
+        <p>완성된 작품보다 습작이 훨씬 많아요. 습작은 언젠가 완성할지도 몰라요.</p>
+      </div>
+    </section>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="grid" id="games"></div>
+  </main>
+
+  <footer>
+    모든 게임은 하윤이가 엔트리(playentry.org)로 만든 작품을 웹에서 바로 할 수 있게 옮긴 것입니다.<br>
+    게임 속 일부 그림·음악은 엔트리 기본 자료입니다.
+  </footer>
+
+<script>
+/* 작품을 추가할 때는 아래 목록에 한 줄씩 더하면 됩니다.
+   kind: "game" 완성작품 · "study" 연습작품 */
+const GAMES = [
+  { id: "flappy-bird", title: "플래피 버드", thumb: "games/flappy-bird/thumb.jpg",
+    desc: "새를 날게 해서 기둥 사이를 빠져나가요. 오래 버틸수록 기록이 올라가요!",
+    controls: "스페이스바 · 화면 터치", kind: "game", tags: ["피하기"] },
+  { id: "pizza", title: "17초 안에 피자 만들고 배달하기", thumb: "games/pizza/thumb.jpg",
+    desc: "반죽을 누르고, 재료를 얹고, 오븐에 굽고, 포장해서 오토바이로 배달! 17초 안에 해내야 해요.",
+    controls: "마우스 클릭 · 스페이스바 · 방향키", kind: "game", tags: ["시간 도전"] },
+  { id: "mosquito", title: "그저 30초 안에 모기 많이 잡는 거", thumb: "games/mosquito/thumb.jpg",
+    desc: "전기 파리채로 30초 동안 모기를 최대한 많이 잡아요. 5마리 넘게 잡으면 새 도구가 생겨요!",
+    controls: "마우스 · 클릭", kind: "game", tags: ["잡기"] },
+  { id: "gun", title: "총 쏘기!", thumb: "games/gun/thumb.jpg",
+    desc: "다가오는 캐슬골렘을 총으로 맞혀 코인을 모아요. 상점에서 회복 포션과 자동 조준을 살 수 있어요.",
+    controls: "↑↓ 움직이기 · 스페이스바 쏘기 · → 회복 · ← 조준", kind: "game", tags: ["쏘기", "상점"] },
+  { id: "meteor", title: "운석 피하기", thumb: "games/meteor/thumb.jpg",
+    desc: "닉네임을 정하고 우주로 출발! 클릭한 쪽으로 전투기를 움직여 운석을 피해요. 숨겨진 이스터에그 3개를 찾아보세요.",
+    controls: "마우스 클릭 · 스페이스바", kind: "game", tags: ["피하기", "이스터에그"] },
+  { id: "western", title: "서부 개척 전투", thumb: "games/western/thumb.jpg",
+    desc: "컴퓨터와 1:1 총싸움! 움직이면서 마우스로 겨눠 쏘고, 총알이 떨어지면 R로 장전해요.",
+    controls: "W A S D 이동 · 마우스 조준·클릭 · R 장전", kind: "game", tags: ["대결"] },
+  { id: "boss-bug", title: "보스전 디버깅 [버그의 눈]", thumb: "games/boss-bug/thumb.jpg",
+    desc: "버그의 눈을 가진 보스와의 대결. 공격을 피하다가 기회가 오면 스페이스바로 반격해요!",
+    controls: "방향키 이동 · 스페이스바 공격", kind: "game", tags: ["보스전"] },
+  { id: "cake", title: "생일 케이크 만들기", thumb: "games/cake/thumb.jpg",
+    desc: "엄마 생신 기념으로 만든 작품. 마우스로 생크림을 바르고, 딸기와 초를 콕콕 찍어 나만의 케이크를 꾸며요. 생일 축하 노래도 나와요!",
+    controls: "마우스로 칠하기 · ↑ 생크림 색 · ←→ 도구(붓·딸기·초)", kind: "game", play: "체험하기", tags: ["꾸미기"] },
+  { id: "nemo", title: "네모네모험: 네모의 모험", thumb: "games/nemo/thumb.jpg",
+    desc: "네모가 마을을 돌아다니며 코인을 모으고, 상점에서 물건을 사고, 광산과 바다로 모험을 떠나요. 연습작품 중 가장 큰 작품!",
+    controls: "방향키 이동 · W 달리기 · 스페이스바 · 마우스 클릭", kind: "study", tags: ["모험", "상점"] },
+  { id: "tiger-jump", title: "타이거 점프!", thumb: "games/tiger-jump/thumb.jpg",
+    desc: "이름을 정하고 타이거를 점프시켜 장애물을 피해요. 순위표와 숨겨진 이스터에그도 있어요.",
+    controls: "스페이스바 점프 · ↓ 빠르게 내려오기 · 마우스 클릭", kind: "study", tags: ["점프", "이스터에그"] },
+  { id: "gonggi", title: "공기 놀이 (하지만 규칙이 조금 바뀐)", thumb: "games/gonggi/thumb.jpg",
+    desc: "공기를 클릭해서 단계를 넘어가요. 실패하면 처음부터!",
+    controls: "마우스 클릭", kind: "study", tags: ["놀이"] },
+  { id: "army-air-navy", title: "육군 공군 해군", thumb: "games/army-air-navy/thumb.jpg",
+    desc: "땅에서는 탱크, 하늘에서는 전투기, 바다에서는 전투함! 세 장면을 오가며 싸워요.",
+    controls: "방향키 이동 · 스페이스바 · 엔터 · Shift · 마우스", kind: "study", tags: ["전투"] },
+  { id: "strongest-army", title: "최강의 군대 만들기", thumb: "games/strongest-army/thumb.jpg",
+    desc: "광화문 앞에 군인을 설치해서 나만의 군대를 꾸며요. 맵과 군인을 바꿀 수 있어요.",
+    controls: "↑ 맵 바꾸기 · ← 군인 바꾸기 · → 좌우 뒤집기 · 스페이스바 따라오기 · ↓ 해제 · 클릭 설치", kind: "study", tags: ["꾸미기"] },
+  { id: "someday", title: "언젠간 쓰겄지", thumb: "games/someday/thumb.jpg",
+    desc: "우주인이 조준점을 따라다녀요. 클릭해서 반짝이는 별을 맞혀 보세요. 나중에 쓰려고 만들어 둔 작품이에요.",
+    controls: "마우스로 조준 · 클릭", kind: "study", tags: ["연습"] },
+  { id: "flashlight", title: "손전등", thumb: "games/flashlight/thumb.jpg",
+    desc: "어두운 곳에서 손전등으로 주변을 비추며 걸어가요.",
+    controls: "A D 이동 · 마우스로 비추기", kind: "study", tags: ["연습"] },
+  { id: "sensor-car-2", title: "센서 달린 자동차", thumb: "games/sensor-car-2/thumb.jpg",
+    desc: "차를 좌우로 움직여 길 밖으로 나가지 않게 해요. 길을 벗어나면 처음부터!",
+    controls: "← → 이동", kind: "study", tags: ["연습"] },
+  { id: "praise-stamp", title: "칭찬 도장", thumb: "games/praise-stamp/thumb.jpg",
+    desc: "약속을 쓰고 도장을 쾅! 도장을 찍으면 숨겨진 이야기를 읽어 줘요.",
+    controls: "1 약속 쓰기 · 마우스로 도장 찍기", kind: "study", play: "보러 가기", tags: ["놀이"] },
+  { id: "today-info", title: "오늘의 정보판", thumb: "games/today-info/thumb.jpg",
+    desc: "오늘 날짜와 지금 시간을 보여 줘요. 날씨·행사·재난문자는 엔트리 인터넷 자료라 여기선 ?로 나와요.",
+    controls: "보기만 하면 돼요", kind: "study", play: "보러 가기", tags: ["정보"] },
+  { id: "vehicles", title: "탈것 로봇", thumb: "games/vehicles/thumb.jpg",
+    desc: "택시, 자동차, 헬리콥터, 전투기, 로켓을 모아 만든 로봇 그림이에요.",
+    controls: "보기만 하면 돼요", kind: "study", play: "보러 가기", tags: ["그림"] },
+];
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KINDS = [
+  { id: "game",  label: "🎮 완성작품", empty: "🛠️ 다음 작품 준비 중", emptyText: "하윤이의 다른 작품들이 곧 올라와요!" },
+  { id: "study", label: "✏️ 연습작품",   empty: "✏️ 연습작품 준비 중", emptyText: "만들어 보며 연습한 작품들이 곧 올라와요!" },
+];
+const card = g => `
+    <a class="card" href="games/${esc(g.id)}/index.html">
+      <img src="${esc(g.thumb)}" alt="${esc(g.title)} 화면">
+      <div class="body">
+        <h2>${esc(g.title)}</h2>
+        <p>${esc(g.desc)}</p>
+        <div class="meta">${g.controls ? `<span class="chip">🎮 ${esc(g.controls)}</span>` : ""}${(g.tags || []).map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>
+        <span class="play">▶ ${g.play || "하러 가기"}</span>
+      </div>
+    </a>`;
+function show(kindId){
+  const k = KINDS.find(x => x.id === kindId) || KINDS[0];
+  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.kind === k.id));
+  document.getElementById("games").innerHTML = GAMES.filter(g => g.kind === k.id).map(card).join("") +
+    `<div class="card soon"><div class="body" style="justify-content:center"><h2>${k.empty}</h2><p>${k.emptyText}</p></div></div>`;
+  try { history.replaceState(null, "", "#" + k.id); } catch (e) {}
+}
+document.getElementById("tabs").innerHTML = KINDS.map(k =>
+  `<button class="tab" role="tab" data-kind="${k.id}">${k.label}<span class="n">${GAMES.filter(g => g.kind === k.id).length}</span></button>`).join("");
+document.getElementById("tabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) show(b.dataset.kind); });
+show((location.hash || "#game").slice(1));
+</script>
+</body>
+</html>
